@@ -12,11 +12,14 @@ try {
         echo "M\t" . act($_POST) . " commande(s) en attente\n";
     }
     foreach (allSns() as $sn) echo "S\t$sn\t" . ($sn === mainSn() ? 1 : 0) . "\n";
-    $fps = array();
-    foreach (sb('GET', 'pt_fingers?select=pin&limit=10000') as $f) $fps[$f['pin']] = ($fps[$f['pin']] ?? 0) + 1;
     $users = sb('GET', 'pt_users?order=pin.asc&limit=1000');
-    foreach ($users as $u)
-        echo "U\t{$u['pin']}\t{$u['name']}\t" . ($fps[$u['pin']] ?? 0) . "\n";
+    // Liste affichee : celle de la pointeuse, pas pt_users
+    if ($_SERVER['REQUEST_METHOD'] === 'GET') askDevice();
+    $device = readDevice(deviceFile());
+    ksort($device);
+    foreach ($device as $p => $d)
+        echo "U\t$p\t" . clean($d['name'] ?? '') . "\t" . count($d['fp'] ?? array()) . "\n";
+    if (!$device && $_SERVER['REQUEST_METHOD'] === 'GET') echo "M\tListe demandee a la pointeuse, actualisez dans 30 s\n";
     /* Etat de chaque pointeuse secondaire, d'apres les commandes envoyees. */
     $fids = array();
     foreach (sb('GET', 'pt_fingers?select=pin,fid&limit=10000') as $f) $fids[$f['pin']][] = $f['fid'];

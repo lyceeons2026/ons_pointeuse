@@ -8,6 +8,23 @@ function clean($s) { return trim(preg_replace('/[\x00-\x1F\x7F]/', '', (string)$
 
 function saveUsers($rows) { if ($rows) sb('POST', 'pt_users', array_values($rows), 'resolution=merge-duplicates,return=minimal'); }
 
+/* Liste lue sur la pointeuse principale (fichiers temporaires, pas pt_users). */
+function deviceFile($ext = 'json') { return sys_get_temp_dir() . '/pt_device.' . $ext; }
+function readDevice($file) { return is_file($file) ? (array)json_decode(file_get_contents($file), true) : array(); }
+function deviceBuffer($users, $fps) {
+    $d = readDevice(deviceFile('new'));
+    foreach ($users as $p => $u) $d[$p]['name'] = $u['name'];
+    foreach ($fps as $f) $d[$f['pin']]['fp'][$f['fid']] = 1;
+    if ($d) file_put_contents(deviceFile('new'), json_encode($d, JSON_INVALID_UTF8_SUBSTITUTE), LOCK_EX);
+}
+/* Demande la liste a la pointeuse (1 fois / 30 s au plus). */
+function askDevice() {
+    $stamp = deviceFile('ask');
+    if (is_file($stamp) && time() - filemtime($stamp) < 30) return;
+    @unlink(deviceFile('new'));
+    if (queue(array(mainSn()), array('DATA QUERY USERINFO', 'DATA QUERY FINGERTMP'))) touch($stamp);
+}
+
 /* Lignes OPERLOG de la pointeuse principale : USER ... et FP ... */
 function receiveOperlog($body) {
     $users = array(); $fps = array();
@@ -26,6 +43,7 @@ function receiveOperlog($body) {
                 'valid' => (int)(isset($f['Valid']) ? $f['Valid'] : 1), 'tmp' => clean($f['TMP']));
         }
     }
+    deviceBuffer($users, $fps);
     saveUsers($users);
     if ($fps) {
         $stubs = array();
@@ -63,6 +81,10 @@ function commandResults($sn, $body) {
         if (!isset($r['ID'], $r['Return']) || !ctype_digit($r['ID'])) continue;
         $st = (int)$r['Return'] >= 0 ? 'ok' : 'erreur ' . (int)$r['Return'];
         sb('PATCH', 'pt_cmds?id=eq.' . $r['ID'] . '&sn=eq.' . rawurlencode($sn), array('status' => $st), 'return=minimal');
+        // Derniere demande terminee : la nouvelle liste remplace l'ancienne
+        if ($st === 'ok' && $sn === mainSn() && is_file(deviceFile('new'))
+            && sb('GET', 'pt_cmds?id=eq.' . $r['ID'] . '&cmd=eq.' . rawurlencode('DATA QUERY FINGERTMP') . '&select=id'))
+            rename(deviceFile('new'), deviceFile());
     }
 }
 
