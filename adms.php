@@ -19,7 +19,19 @@ if ($allowed && !in_array($sn, $allowed, true)) {
 // Users/empreintes : seulement pour les SN declares (ADMS_MAIN_SN, ADMS_SNS)
 $known = in_array($sn, allSns(), true);
 try {
-    if (strpos($path, 'getrequest') !== false) { echo $known ? pendingCommands($sn) : 'OK'; exit; }
+    if (strpos($path, 'getrequest') !== false) {
+        $out = $known ? pendingCommands($sn) : 'OK';
+        // Liste des utilisateurs pas encore recue : on la demande a la pointeuse principale (1 essai / 10 min)
+        $stamp = sys_get_temp_dir() . '/pt_asked';
+        if ($sn !== '' && $sn === mainSn() && (!is_file($stamp) || time() - filemtime($stamp) > 600)) {
+            touch($stamp);
+            if (!sb('GET', 'pt_users?select=pin&limit=1')) {
+                error_log("ADMS USERS demande envoyee a $sn");
+                $out = ($out === 'OK' ? '' : $out) . 'C:' . time() . ":DATA QUERY USERINFO\nC:" . (time() + 1) . ":DATA QUERY FINGERTMP\n";
+            }
+        }
+        echo $out; exit;
+    }
     if (strpos($path, 'devicecmd') !== false) {
         if ($known) commandResults($sn, file_get_contents('php://input'));
         echo 'OK'; exit;
