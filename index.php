@@ -2,12 +2,6 @@
 /* Dashboard presences enseignants + staff, a partir des vues Supabase. */
 require __DIR__ . '/lib.php';
 
-// Mot de passe obligatoire (variable Render DASH_PASS, utilisateur libre)
-if (cfg('DASH_PASS') === '') { http_response_code(503); exit('Ajoutez DASH_PASS dans Render > Environment.'); }
-if (!hash_equals(cfg('DASH_PASS'), isset($_SERVER['PHP_AUTH_PW']) ? $_SERVER['PHP_AUTH_PW'] : '')) {
-    header('WWW-Authenticate: Basic realm="Pointage"'); http_response_code(401); exit('Acces refuse');
-}
-
 function h($s) { return htmlspecialchars((string)$s, ENT_QUOTES, 'UTF-8'); }
 function hm($t) { return $t ? substr($t, 11, 5) : '—'; }
 function sbAll($path) {
