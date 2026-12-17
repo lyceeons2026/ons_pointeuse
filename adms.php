@@ -1,7 +1,7 @@
 <?php
 /* Endpoint ADMS ZKTeco (enseignants + staff). Les pointages vont dans la table pointage ;
    le trigger Supabase remplit teacher_id / staff_id et recalcule la paie. */
-require __DIR__ . '/lib.php';
+require __DIR__ . '/sync.php';
 header('Content-Type: text/plain');
 
 define('PUNCH_MAX_AGE_DAYS', 7);     // pointages gardes apres une coupure internet
@@ -16,10 +16,25 @@ $allowed = array_filter(array_map('trim', explode(',', cfg('ALLOWED_SN'))), 'str
 if ($allowed && !in_array($sn, $allowed, true)) {
     error_log("ADMS REFUSE SN=$sn"); http_response_code(403); echo 'ERROR'; exit;
 }
-if (strpos($path, 'getrequest') !== false) { echo 'OK'; exit; }
+// Users/empreintes : seulement pour les SN declares (ADMS_MAIN_SN, ADMS_SNS)
+$known = in_array($sn, allSns(), true);
+try {
+    if (strpos($path, 'getrequest') !== false) { echo $known ? pendingCommands($sn) : 'OK'; exit; }
+    if (strpos($path, 'devicecmd') !== false) {
+        if ($known) commandResults($sn, file_get_contents('php://input'));
+        echo 'OK'; exit;
+    }
+    if ($_SERVER['REQUEST_METHOD'] === 'POST' && $table === 'OPERLOG') {
+        if ($sn !== '' && $sn === mainSn()) receiveOperlog(file_get_contents('php://input'));
+        echo 'OK'; exit;
+    }
+} catch (Exception $e) {
+    error_log('ADMS ERREUR: ' . $e->getMessage());
+    http_response_code(500); echo 'ERROR'; exit;
+}
 if ($_SERVER['REQUEST_METHOD'] === 'GET') {
     echo "GET OPTION FROM: $sn\nStamp=9999\nOpStamp=9999\nErrorDelay=30\nDelay=10\nTimeZone=1\n"
-       . "TransTimes=00:00;14:00\nTransInterval=1\nTransFlag=TransData AttLog\nRealtime=1\nEncrypt=0\n";
+       . "TransTimes=00:00;14:00\nTransInterval=1\nTransFlag=TransData AttLog" . ($sn === mainSn() ? "\tOpLog\tEnrollUser\tChgUser\tEnrollFP\tChgFP" : '') . "\nRealtime=1\nEncrypt=0\n";
     exit;
 }
 if ($table !== 'ATTLOG') { echo 'OK'; exit; }
