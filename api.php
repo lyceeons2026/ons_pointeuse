@@ -46,6 +46,6 @@ try {
             elseif (count(array_diff($st, array('ok', 'pending', 'sent'))) === 0) echo "D\t$sn\t$p\t2\n";
         }
     }
-    foreach (sb('GET', 'pt_cmds?select=id,sn,status&order=id.desc&limit=1') as $c)
+    foreach (sb('GET', 'pt_cmds?select=id,sn,status&cmd=not.like.' . rawurlencode('DATA QUERY*') . '&order=id.desc&limit=1') as $c)
         echo "C\t{$c['id']}\t{$c['sn']}\t{$c['status']}\n";
 } catch (Exception $e) { http_response_code(500); echo "M\t" . clean($e->getMessage()) . "\n"; }
